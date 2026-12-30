@@ -1,0 +1,45 @@
+name: render
+on: workflow_dispatch
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      matrix:
+        i: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v7
+      - run: unzip -q *.zip -d p
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - working-directory: p
+        run: |
+          npm install
+          npx remotion browser ensure
+          S=$(( ${{ matrix.i }} * 237 ))
+          E=$(( S + 236 ))
+          if [ $E -gt 1890 ]; then E=1890; fi
+          npx remotion render src/index.ts Final part${{ matrix.i }}.mp4 --props=projects/bread/final.json --frames=$S-$E --muted --gl=swangle --concurrency=2 --timeout=180000
+      - uses: actions/upload-artifact@v7
+        with:
+          name: part${{ matrix.i }}
+          path: p/part${{ matrix.i }}.mp4
+  join:
+    needs: part
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: unzip -q *.zip -d p
+      - uses: actions/download-artifact@v8
+        with:
+          path: parts
+          merge-multiple: true
+      - run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          for i in 0 1 2 3 4 5 6 7; do echo "file 'parts/part$i.mp4'"; done > list.txt
+          ffmpeg -f concat -safe 0 -i list.txt -i p/public/audio/bread.wav -map 0:v -map 1:a -c:v copy -c:a aac video.mp4
+      - uses: actions/upload-artifact@v7
+        with:
+          name: video
+          path: video.mp4
